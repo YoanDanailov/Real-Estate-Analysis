@@ -3,8 +3,8 @@
 #remotes::install_github("itamarcaspi/psymonitor")
 #install.packages("patchwork")
 
-# Working Directory and package Load --------------------------------------
-setwd("C:/Users/user/Downloads")
+# (DONE) Working Directory and package Load --------------------------------------
+setwd("C:/Users/user/Documents/RProjects/RealEstateAnalysis/Real Estate Analysis")
 library(ggplot2)
 library(readxl)
 library(dplyr)
@@ -12,13 +12,27 @@ library(lubridate)
 library(psymonitor)
 
 
-# Load and clean Nominal-Prices and HICP -------------------------------------------
-
+# (DONE) Load and clean Nominal-Prices and Change Base Year -------------------------------------------
 #Load Quarterly Nominal Indexes for Real Estate
 prices <- read_excel("prices.xlsx", sheet = "Quarterly")
 prices$observation_date <- as.Date(prices$observation_date)
+View(prices)
 
-#Load Monthly HICP'
+#Change the Base Year to 2025
+prices_2025 <- prices %>%
+  arrange(observation_date) %>%
+  mutate(
+    nom_2025_avg     = mean(QBGN628BIS[year(observation_date) == 2025], na.rm = TRUE),
+    nominal_2025     = (QBGN628BIS / nom_2025_avg) * 100,
+  ) %>%
+  #Remove the helper column
+  select(-nom_2025_avg)
+View(prices_2025)
+
+
+# (DONE) Load, clean and mutate Inflation ----------------------------------------
+
+#Load Monthly HICP
 inflation <- read_excel("inflation.xlsx", sheet = "Monthly")
 inflation$observation_date <- as.Date(inflation$observation_date)
 View(inflation)
@@ -39,32 +53,30 @@ inflation <- inflation %>%
   select(observation_date = quarter_date, hicp_q)
 View(inflation)
 
-# Real Prices Calculation -------------------------------------------------
+# (DONE) Real Prices Calculation -------------------------------------------------
 
 # Limit to earliest and latest dates present in BOTH datasets
-start_date <- max(min(prices$observation_date), min(inflation_q$observation_date))
-end_date   <- min(max(prices$observation_date), max(inflation_q$observation_date))
+start_date <- max(min(prices$observation_date), min(inflation$observation_date))
+end_date   <- min(max(prices$observation_date), max(inflation$observation_date))
 
 # Merge and calculate real price index
-df_final <- inner_join(prices, inflation_q, by = "observation_date") %>%
+df_final <- inner_join(prices, inflation, by = "observation_date") %>%
   filter(observation_date >= start_date, observation_date <= end_date) %>%
   arrange(observation_date) %>%
   mutate(
-    real_price = (QBGN628BIS / hicp_q) * 100,
-    log_real   = log(real_price)
+    real_price = (QBGN628BIS / hicp_q) * 100
   )
 
 View(df_final)
 
+# (DONE) Load, Clean and Calculate Price-Rent Ratio ------------------------------
 
-# Load, Clean and Calculate Price-Rent Ratio ------------------------------
-
-#Load Monthly Rent'
+#Load Monthly Rent
 rent <- read_excel("rent.xlsx", sheet = "Monthly")
 rent$observation_date <- as.Date(rent$observation_date)
 View(rent)
 
-#Mutate Rent Monthly To Quarterly'
+#Mutate Rent Monthly To Quarterly
 rent_q <- rent %>%
   mutate(
     quarter_date = floor_date(observation_date, unit = "quarter"),
@@ -79,19 +91,17 @@ rent_q <- rent %>%
   filter(n_months == 3) %>% # Keep full 3-month quarters only
   select(observation_date = quarter_date, rent_q)
 
-View(rent_q)
-
-rent_final <- inner_join(prices, rent_q, by = "observation_date") %>%
+rent_final <- inner_join(df_final, rent_q, by = "observation_date") %>%
   filter(observation_date >= start_date, observation_date <= end_date) %>%
   arrange(observation_date) %>%
   mutate(
-    Price_Rent_Ratio = (QBGN628BIS/rent_q)*100
+    Price_Rent_Ratio = (real_price/rent_q)
   )
 
 View(rent_final)
 
 
-# Visualize Data ----------------------------------------------------------
+# (Done) Visualize Data ----------------------------------------------------------
 
 #Visualize Price-Rent
 ggplot(rent_final, aes(x = observation_date, y = Price_Rent_Ratio)) +
@@ -110,7 +120,7 @@ ggplot(rent_final, aes(x = observation_date, y = Price_Rent_Ratio)) +
   )
 
 #Visualize Nominal Prices
-ggplot(prices, aes(x = observation_date, y = QBGN628BIS)) +
+ggplot(prices_2025, aes(x = observation_date, y = QBGN628BIS)) +
   geom_line(color = "#009ADE", linewidth = 1.8) +
   labs(
     title = "Real Estate Prices for Bulgaria, Nominal, Quarterly",
@@ -158,7 +168,13 @@ ggplot(yearly_data, aes(x = year, y = price_to_income)) +
   )
 
 
-# Load, Clean Income and Calculate Price-to-Income ------------------------
+
+
+
+
+
+
+# (WORK IN PROGRES) Load, Clean Income and Calculate Price-to-Income ------------------------
 
 # Load the Income Data
 income <- read_excel("income.xlsx", sheet = "par_dohod")
@@ -171,7 +187,7 @@ income_work <- data.frame(
 )
 
 # Add base year (2010) income across all rows
-income_work$base <- income_work$income[income_work$observation_date == "2010"]
+income_work$base <- income_work$income[income_work$observation_date == "2025"]
 
 # Divide income by base and store in a new column
 income_work$income_index <- income_work$income / income_work$base *100
@@ -179,7 +195,7 @@ income_work$income_index <- income_work$income / income_work$base *100
 View(income_work)
 
 
-# Mutate real prices to year, clamp them and inner join ---------------------------------------------
+# (WIP) Mutate real prices to year, clamp them and inner join ---------------------------------------------
 
 yearly_data <- df_final %>%
   mutate(year = substr(as.character(observation_date), 1, 4)) %>%
@@ -192,16 +208,13 @@ yearly_data <- df_final %>%
 clampstart_date <- max(min(yearly_data$year), min(income_work$observation_date))
 clampend_date   <- min(max(yearly_data$year), max(income_work$observation_date))
 
-
-
 yearly_data <- yearly_data %>%
   filter(year>= clampstart_date, year<=clampend_date)
 View(yearly_data)
 
 View(income_work)
 
-
-# Join yearlydata to income and create a Price-Income ratio ----------------------------------------------
+# (WIP)Join yearlydata to income and create a Price-Income ratio ----------------------------------------------
 
 yearly_data <- inner_join(
   yearly_data,
@@ -217,9 +230,7 @@ yearly_data$year <- as.Date(paste0(yearly_data$year, "-01-01"))
 View(yearly_data)
 
 
-
-
-# apply model -------------------------------------------------------------
+# (WIP) Apply model -------------------------------------------------------------
 
 library(ggplot2)
 library(dplyr)
