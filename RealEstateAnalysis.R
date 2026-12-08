@@ -174,6 +174,62 @@ ggplot(yearly_data, aes(x = year, y = price_to_income)) +
 
 
 
+
+
+# (NEW) Load Nominal Prices, clean nominal prices THERE ARE STILL SOME OUTLIERS THAT NEED TO BE REMOVED -------------------------
+
+
+#load Dirty data for the nominal prices of real estate
+nominal_prices_dirty <- read.csv("PricesNominal.csv", stringsAsFactors = FALSE)
+#convert to date type
+nominal_prices_dirty$date <- as.Date(nominal_prices_dirty$iso_date)
+
+#create a new table clean data for nominal prices 
+nominal_prices <- nominal_prices_dirty %>%
+#remove the unnecessary columns
+  select(-year, -date, -currency, -one_bed_price, -two_bed_price, -two_bed_sqm, -three_bed_price, -three_bed_sqm, -one_bed_sqm)
+  
+#take the average 
+nominal_prices <- nominal_prices %>%
+  group_by(iso_date) %>%
+  summarise(
+    mean_total_sqm = mean(total_sqm, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(iso_date = as.Date(iso_date)) %>%
+  arrange(iso_date)
+
+View(nominal_prices)
+
+#Visualization
+ggplot(nominal_prices, aes(x = iso_date, y = mean_total_sqm)) +
+  geom_line(color = "#009ADE", linewidth = 1.8) +
+  labs(
+    title = "Price/Rent Ratio",
+    x = "Quarter",
+    y = "%"
+  ) +
+  scale_x_date(date_breaks = "2 years", date_labels = "%Y") +
+  scale_y_continuous(breaks = seq(0, 300, by = 10)) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold"),
+    legend.position = "top"
+  )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 # (WORK IN PROGRES) Load, Clean Income and Calculate Price-to-Income ------------------------
 
 # Load the Income Data
