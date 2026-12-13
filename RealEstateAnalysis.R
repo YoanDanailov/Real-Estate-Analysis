@@ -1,8 +1,7 @@
-# Install Needed Packages -------------------------------------------------
+# Install Obsolete Remote Psymonitor R Package -------------------------------------------------
 #install.packages("remotes")
 #remotes::install_github("itamarcaspi/psymonitor")
-#install.packages("patchwork")
-#install.packages("scales")
+
 
 # Working Directory and package Load --------------------------------------
 setwd("C:/Users/user/Documents/RProjects/RealEstateAnalysis/Real Estate Analysis")
@@ -12,6 +11,7 @@ library(dplyr)
 library(lubridate)
 library(psymonitor)
 library(scales)
+library(patchwork) 
 
 # nominal_price -> Load Nominal Prices, clean nominal prices-------------------------
 
@@ -33,9 +33,9 @@ nominal_prices <- nominal_prices_dirty %>%
   mutate(iso_date = as.Date(iso_date)) %>%
   filter(!is.na(iso_date), !is.na(total_sqm), total_sqm > 0) %>%
   group_by(iso_date) %>%
-  # 1. Filter district rows BEFORE summarise() while total_sqm still exists
+#Filter district rows BEFORE summarise() while total_sqm still exists
   filter(total_sqm <= 3 * median(total_sqm, na.rm = TRUE)) %>%
-  # 2. Compute the date-level mean once
+#Compute the date-level mean once
   summarise(
     mean_total_sqm = mean(total_sqm, na.rm = TRUE),
     n_districts    = n(),
@@ -45,7 +45,7 @@ nominal_prices <- nominal_prices_dirty %>%
   arrange(iso_date)
 View(nominal_prices)
 
-#visualization
+#Visualization
 ggplot(nominal_prices, aes(x = iso_date, y = mean_total_sqm)) +
   geom_area(fill = "#009ADE", alpha = 0.12) +
   # Rounded line caps/joins for a smoother curve
@@ -81,20 +81,21 @@ ggplot(nominal_prices, aes(x = iso_date, y = mean_total_sqm)) +
 
 
 # rent_prices -> Load Dirty Rent Prices, Clean and Check for discrepancies between --------
+#Load Dirty Rent Prices and Convert to date type
 rent_prices_dirty <- read.csv("RentNominal.csv", stringsAsFactors = FALSE)
 rent_prices_dirty$date <- as.Date(rent_prices_dirty$iso_date)
 View(rent_prices_dirty)
 
-#take the average 
+#Compute the average rent prices per sq.m.
 rent_prices <- rent_prices_dirty %>%
   select(-year, -date, -currency, -one_bed_price, -two_bed_price,
          -two_bed_sqm, -three_bed_price, -three_bed_sqm, -one_bed_sqm) %>%
   mutate(iso_date = as.Date(iso_date)) %>%
   filter(!is.na(iso_date), !is.na(total_sqm), total_sqm > 0) %>%
   group_by(iso_date) %>%
-  # 1. Filter district rows BEFORE summarise() while total_sqm still exists
+#Filter district rows BEFORE summarise() while total_sqm still exists
   filter(total_sqm <= 3 * median(total_sqm, na.rm = TRUE)) %>%
-  # 2. Compute the date-level mean once
+#Compute the date-level mean once
   summarise(
     mean_total_sqm_rent = mean(total_sqm, na.rm = TRUE),
     n_districts    = n(),
@@ -142,7 +143,7 @@ ggplot(rent_prices, aes(x = iso_date, y = mean_total_sqm_rent)) +
   )
 
 # price_rent -> Calculate Price to Income Ratio -----------------------------------------
-View(rent_prices)
+#Create a new table where to calculate the price/rent ratio (use inner-join to combine nominal prices and rent prices, and then mutate to calculate [rice/rent])
 price_rent <- nominal_prices %>%
   inner_join(
     rent_prices %>% select(iso_date, rent_sqm = mean_total_sqm_rent),
@@ -166,7 +167,7 @@ ggplot(price_rent, aes(x = iso_date, y = price_to_rent)) +
   geom_line(color = "#009ADE", linewidth = 1.3, lineend = "round", linejoin = "round") +
   labs(
     title = "Prices/Sq.m. - to - Rent/Sq.m Ratio (1995–2026)",
-    subtitle = "(EUR)",
+    subtitle = "Price-To-Rent Index",
     x = NULL,
     y = NULL,
   ) +
@@ -248,7 +249,7 @@ nominal_prices_yearly <- nominal_prices %>%
 
 View(nominal_prices_yearly)
 
-# 2. Match observation_date class on nominal_income (extract numeric year if it is <Date>)
+#Match observation_date class on nominal_income (extract numeric year if it is <Date>)
 nominal_income_yr <- nominal_income %>%
   mutate(
     observation_date = if (inherits(observation_date, "Date")) {
@@ -258,7 +259,7 @@ nominal_income_yr <- nominal_income %>%
     }
   )
 
-# 3. Common year range across both tables
+#Common year range across both tables
 start_date <- max(
   min(nominal_prices_yearly$observation_date, na.rm = TRUE),
   min(nominal_income_yr$observation_date, na.rm = TRUE)
@@ -268,7 +269,7 @@ end_date <- min(
   max(nominal_income_yr$observation_date, na.rm = TRUE)
 )
 
-# 4. Inner join the `nominal_income_yr` data frame (not `nominal_income$income`)
+#Inner join the `nominal_income_yr` data frame (not `nominal_income$income`)
 price_income <- nominal_prices_yearly %>%
   inner_join(nominal_income_yr, by = "observation_date") %>%
   filter(observation_date >= start_date, observation_date <= end_date) %>%
@@ -309,12 +310,9 @@ ggplot(price_income, aes(x = observation_date, y = price_income_ratio)) +
 
 
 
+
+
 # Apply model For NOMINAL PRICES -------------------------------------------------------------
-
-library(ggplot2)
-library(dplyr)
-library(patchwork) 
-
 
 cv95_vec <- as.numeric(quantilesBsadf[2, ]) # 95% critical value row
 
