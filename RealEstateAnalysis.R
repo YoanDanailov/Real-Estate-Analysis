@@ -103,14 +103,14 @@ ggplot(rent_prices, aes(x = iso_date, y = mean_total_sqm_rent)) +
   )
 
 # price_rent -> Calculate Price to Income Ratio -----------------------------------------
-
+View(rent_prices)
 price_rent <- nominal_prices %>%
   inner_join(
-    rent_prices %>% select(iso_date, rent_sqm = mean_total_sqm),
+    rent_prices %>% select(iso_date, rent_sqm = mean_total_sqm_rent),
     by = "iso_date"
   ) %>%
   mutate(
-    price_to_rent = mean_total_sqm / rent_sqm
+    price_to_rent = nominal_prices$mean_total_sqm / rent_sqm
   ) %>%
   arrange(iso_date)
 
@@ -158,9 +158,7 @@ View(nominal_income)
 
 nominal_prices_yearly <- nominal_prices %>%
   mutate(observation_date = year(iso_date)) %>%
-  group_by(obs
-           
-           ervation_date) %>%
+  group_by(observation_date) %>%
   summarise(
     yearly_mean_sqm = mean(mean_total_sqm, na.rm = TRUE),
     .groups         = "drop"
@@ -397,3 +395,4 @@ p_bsadf <- ggplot(df_bsadf, aes(x = observation_date, y = bsadf)) +
 
 # Stack panels vertically
 p_price / p_bsadf
+
