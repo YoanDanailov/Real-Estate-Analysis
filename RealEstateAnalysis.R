@@ -2,6 +2,7 @@
 #install.packages("remotes")
 #remotes::install_github("itamarcaspi/psymonitor")
 #install.packages("patchwork")
+#install.packages("scales")
 
 # Working Directory and package Load --------------------------------------
 setwd("C:/Users/user/Documents/RProjects/RealEstateAnalysis/Real Estate Analysis")
@@ -10,8 +11,9 @@ library(readxl)
 library(dplyr)
 library(lubridate)
 library(psymonitor)
+library(scales)
 
-# nominal_price -> Load Nominal Prices, clean nominal prices THERE ARE STILL SOME OUTLIERS THAT NEED TO BE REMOVED -------------------------
+# nominal_price -> Load Nominal Prices, clean nominal prices-------------------------
 
 #load Dirty data for the nominal prices of real estate
 nominal_prices_dirty <- read.csv("PricesNominal.csv", stringsAsFactors = FALSE)
@@ -43,20 +45,38 @@ nominal_prices <- nominal_prices_dirty %>%
   arrange(iso_date)
 View(nominal_prices)
 
-#Visualization
+#visualization
 ggplot(nominal_prices, aes(x = iso_date, y = mean_total_sqm)) +
-  geom_line(color = "#009ADE", linewidth = 1.8) +
+  geom_area(fill = "#009ADE", alpha = 0.12) +
+  # Rounded line caps/joins for a smoother curve
+  geom_line(color = "#009ADE", linewidth = 1.3, lineend = "round", linejoin = "round") +
   labs(
-    title = "Price/Rent Ratio",
-    x = "Quarter",
-    y = "%"
+    title = "Sofia Average Apartment Prices/Sq.m. (1995–2026)",
+    subtitle = "Weekly citywide mean nominal price per sq.m (EUR)",
+    x = NULL,
+    y = NULL,
+    caption = "Source: Imot.bg"
   ) +
-  scale_x_date(date_breaks = "2 years", date_labels = "%Y") +
-  scale_y_continuous(breaks = seq(0, 300, by = 10)) +
+  scale_x_date(
+    date_breaks = "2 years",
+    date_labels = "%Y",
+    limits = c(min(nominal_prices$iso_date, na.rm = TRUE), max(nominal_prices$iso_date, na.rm = TRUE)),
+    expand = expansion(mult = c(0.01, 0))
+  ) +
+  scale_y_continuous(breaks = seq(0, 2700, by = 100)) +
+  theme_minimal(base_size = 12) +
   theme(
+    plot.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.grid.major.x = element_blank(),
+    panel.grid.major.y = element_line(color = "#E5E7EB", linewidth = 0.5),
     panel.grid.minor = element_blank(),
-    plot.title = element_text(face = "bold"),
-    legend.position = "top"
+    plot.title = element_text(face = "bold", size = 15, color = "#111827", margin = margin(b = 4)),
+    plot.subtitle = element_text(size = 10.5, color = "#6B7280", margin = margin(b = 14)),
+    plot.caption = element_text(size = 8.5, color = "#9CA3AF", margin = margin(t = 10)),
+    axis.text = element_text(color = "#4B5563", size = 9.5),
+    axis.ticks.x = element_line(color = "#D1D5DB"),
+    plot.margin = margin(16, 18, 12, 14)
   )
 
 
@@ -87,19 +107,38 @@ rent_prices <- rent_prices %>%
   select(-n_districts)
 View(rent_prices)
 
+#visualization
 ggplot(rent_prices, aes(x = iso_date, y = mean_total_sqm_rent)) +
-  geom_line(color = "#009ADE", linewidth = 1.8) +
+  geom_area(fill = "#9BDE00", alpha = 0.12) +
+  # Rounded line caps/joins for a smoother curve
+  geom_line(color = "#9BDE00", linewidth = 1.3, lineend = "round", linejoin = "round") +
   labs(
-    title = "Price/Rent Ratio",
-    x = "Quarter",
-    y = "%"
+    title = "Sofia Average Rent Prices/Sq.m. (1995–2026)",
+    subtitle = "Weekly citywide mean nominal price per sq.m (EUR)",
+    x = NULL,
+    y = NULL,
+    caption = "Source: Imot.bg"
   ) +
-  scale_x_date(date_breaks = "2 years", date_labels = "%Y") +
-  scale_y_continuous(breaks = seq(0, 300, by = 10)) +
+  scale_x_date(
+    date_breaks = "2 years",
+    date_labels = "%Y",
+    limits = c(min(nominal_prices$iso_date, na.rm = TRUE), max(nominal_prices$iso_date, na.rm = TRUE)),
+    expand = expansion(mult = c(0.01, 0))
+  ) +
+  scale_y_continuous(breaks = seq(0, 10, by = 0.5)) +
+  theme_minimal(base_size = 12) +
   theme(
+    plot.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.grid.major.x = element_blank(),
+    panel.grid.major.y = element_line(color = "#E5E7EB", linewidth = 0.5),
     panel.grid.minor = element_blank(),
-    plot.title = element_text(face = "bold"),
-    legend.position = "top"
+    plot.title = element_text(face = "bold", size = 15, color = "#111827", margin = margin(b = 4)),
+    plot.subtitle = element_text(size = 10.5, color = "#6B7280", margin = margin(b = 14)),
+    plot.caption = element_text(size = 8.5, color = "#9CA3AF", margin = margin(t = 10)),
+    axis.text = element_text(color = "#4B5563", size = 9.5),
+    axis.ticks.x = element_line(color = "#D1D5DB"),
+    plot.margin = margin(16, 18, 12, 14)
   )
 
 # price_rent -> Calculate Price to Income Ratio -----------------------------------------
@@ -119,21 +158,39 @@ price_rent <- price_rent %>%
 
 View(price_rent)
 
-ggplot(price_rent, aes(x = iso_date, y = price_to_rent)) +
-  geom_line(color = "#009ADE", linewidth = 1.8) +
-  labs(
-    title = "Price/Rent Ratio",
-    x = "Quarter",
-    y = "%"
-  ) +
-  scale_x_date(date_breaks = "2 years", date_labels = "%Y") +
-  scale_y_continuous(breaks = seq(0, 300, by = 10)) +
-  theme(
-    panel.grid.minor = element_blank(),
-    plot.title = element_text(face = "bold"),
-    legend.position = "top"
-  )
 
+#visualization
+ggplot(price_rent, aes(x = iso_date, y = price_to_rent)) +
+  geom_area(fill = "#009ADE", alpha = 0.12) +
+  # Rounded line caps/joins for a smoother curve
+  geom_line(color = "#009ADE", linewidth = 1.3, lineend = "round", linejoin = "round") +
+  labs(
+    title = "Prices/Sq.m. - to - Rent/Sq.m Ratio (1995–2026)",
+    subtitle = "(EUR)",
+    x = NULL,
+    y = NULL,
+  ) +
+  scale_x_date(
+    date_breaks = "2 years",
+    date_labels = "%Y",
+    limits = c(min(nominal_prices$iso_date, na.rm = TRUE), max(nominal_prices$iso_date, na.rm = TRUE)),
+    expand = expansion(mult = c(0.01, 0))
+  ) +
+  scale_y_continuous(breaks = seq(0, 300, by = 20)) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.grid.major.x = element_blank(),
+    panel.grid.major.y = element_line(color = "#E5E7EB", linewidth = 0.5),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold", size = 15, color = "#111827", margin = margin(b = 4)),
+    plot.subtitle = element_text(size = 10.5, color = "#6B7280", margin = margin(b = 14)),
+    plot.caption = element_text(size = 8.5, color = "#9CA3AF", margin = margin(t = 10)),
+    axis.text = element_text(color = "#4B5563", size = 9.5),
+    axis.ticks.x = element_line(color = "#D1D5DB"),
+    plot.margin = margin(16, 18, 12, 14)
+  )
 
 
 # nominal_income -> Load, Clean Income ------------------------
@@ -142,16 +199,40 @@ income <- read_excel("income.xlsx", sheet = "par_dohod")
 
 # Create working data frame with observation_date and income (skipping column 1)
 nominal_income <- data.frame(
-  observation_date = as.vector(t(income[2, -1])),
-  income           = as.numeric(t(income[6, -1])),
+  observation_date = as.Date(paste0(trimws(as.vector(t(income[2, -1]))), "-01-01")),
+  income           = as.numeric(t(income[24, -1])),
   stringsAsFactors = FALSE
 )
 View(nominal_income)
 
-# Add base year (2010) income across all rows
-#nominal_income$base <- nominal_income$income[nominal_income$observation_date == "2025"]
-# Divide income by base and store in a new column
-#nominal_income$income_index <- nominal_income$income / nominal_income$base *100
+
+#visualization
+ggplot(nominal_income, aes(x = observation_date, y = income)) +
+  geom_area(fill = "#DE009B", alpha = 0.12) +
+  # Rounded line caps/joins for a smoother curve
+  geom_line(color = "#DE009B", linewidth = 1.3, lineend = "round", linejoin = "round") +
+  labs(
+    title = "Monthly Average Compensation, Sofia (2008-2025)",
+    subtitle = "(EUR)",
+    caption = "Source: National Statistical Institute, NSI",
+    x = NULL,
+    y = NULL,
+  ) +
+  scale_y_continuous(breaks = seq(0, 4500, by = 300)) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.grid.major.x = element_blank(),
+    panel.grid.major.y = element_line(color = "#E5E7EB", linewidth = 0.5),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold", size = 15, color = "#111827", margin = margin(b = 4)),
+    plot.subtitle = element_text(size = 10.5, color = "#6B7280", margin = margin(b = 14)),
+    plot.caption = element_text(size = 8.5, color = "#9CA3AF", margin = margin(t = 10)),
+    axis.text = element_text(color = "#4B5563", size = 9.5),
+    axis.ticks.x = element_line(color = "#D1D5DB"),
+    plot.margin = margin(16, 18, 12, 14)
+  )
 
 
 # price_income -> Mutate nominal prices to year, clamp them and inner join ---------------------------------------------
@@ -198,20 +279,35 @@ price_income <- nominal_prices_yearly %>%
 
 View(price_income)
 
+#visualization
 ggplot(price_income, aes(x = observation_date, y = price_income_ratio)) +
-  geom_line(color = "#009ADE", linewidth = 1.8) +
+  geom_area(fill = "#009ADE", alpha = 0.12) +
+  # Rounded line caps/joins for a smoother curve
+  geom_line(color = "#009ADE", linewidth = 1.3, lineend = "round", linejoin = "round") +
   labs(
-    title = "Price-to-Income Ratio",
-    x = "Year",
-    y = "Price / Income"
+    title = "Prices/Sq.m. - to - Monthly Average Compensation, Sofia (2008–2025)",
+    subtitle = "Price-To-Income Index",
+    x = NULL,
+    y = NULL
   ) +
-  scale_x_continuous(breaks = scales::breaks_pretty(n = 8)) +
-  scale_y_continuous(breaks = scales::breaks_pretty(n = 8)) +
+  scale_y_continuous(breaks = seq(0, 1.5, by = 0.1)) +
+  theme_minimal(base_size = 12) +
   theme(
+    plot.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.background = element_rect(fill = "#FAFAFA", color = NA),
+    panel.grid.major.x = element_blank(),
+    panel.grid.major.y = element_line(color = "#E5E7EB", linewidth = 0.5),
     panel.grid.minor = element_blank(),
-    plot.title = element_text(face = "bold"),
-    legend.position = "top"
+    plot.title = element_text(face = "bold", size = 15, color = "#111827", margin = margin(b = 4)),
+    plot.subtitle = element_text(size = 10.5, color = "#6B7280", margin = margin(b = 14)),
+    plot.caption = element_text(size = 8.5, color = "#9CA3AF", margin = margin(t = 10)),
+    axis.text = element_text(color = "#4B5563", size = 9.5),
+    axis.ticks.x = element_line(color = "#D1D5DB"),
+    plot.margin = margin(16, 18, 12, 14)
   )
+
+
+
 
 # Apply model For NOMINAL PRICES -------------------------------------------------------------
 
