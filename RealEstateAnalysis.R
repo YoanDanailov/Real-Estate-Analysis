@@ -2,7 +2,6 @@
 #install.packages("remotes")
 #remotes::install_github("itamarcaspi/psymonitor")
 
-
 # Working Directory and package Load --------------------------------------
 setwd("C:/Users/user/Documents/RProjects/RealEstateAnalysis/Real Estate Analysis")
 library(ggplot2)
@@ -196,16 +195,15 @@ ggplot(price_rent, aes(x = iso_date, y = price_to_rent)) +
 
 # nominal_income -> Load, Clean Income ------------------------
 # Load the Income Data
-income <- read_excel("income.xlsx", sheet = "par_dohod")
-
+income <- read_excel("Salary.xlsx", sheet = "1")
+View(income)
 # Create working data frame with observation_date and income (skipping column 1)
+
 nominal_income <- data.frame(
-  observation_date = as.Date(paste0(trimws(as.vector(t(income[2, -1]))), "-01-01")),
-  income           = as.numeric(t(income[24, -1])),
-  stringsAsFactors = FALSE
+  observation_date = as.Date(paste0(income$Year, "-01-01")),
+  income = as.numeric(income$Salary)
 )
 View(nominal_income)
-
 
 #visualization
 ggplot(nominal_income, aes(x = observation_date, y = income)) +
@@ -213,18 +211,22 @@ ggplot(nominal_income, aes(x = observation_date, y = income)) +
   # Rounded line caps/joins for a smoother curve
   geom_line(color = "#DE009B", linewidth = 1.3, lineend = "round", linejoin = "round") +
   labs(
-    title = "Monthly Average Compensation, Sofia (2008-2025)",
+    title = "Annual Average Compensation, Sofia (2008-2025)",
     subtitle = "(EUR)",
-    caption = "Source: National Statistical Institute, NSI",
+    caption = "Source: regionalprofiles.bg",
     x = NULL,
-    y = NULL,
+    y = NULL
   ) +
-  scale_y_continuous(breaks = seq(0, 4500, by = 300)) +
+  scale_x_date(
+    breaks = seq(min(nominal_income$observation_date), max(nominal_income$observation_date), by = "1 year"),
+    date_labels = "%Y"
+  ) +
+  scale_y_continuous(breaks = seq(0, 13000, by = 500)) +
   theme_minimal(base_size = 12) +
   theme(
     plot.background = element_rect(fill = "#FAFAFA", color = NA),
     panel.background = element_rect(fill = "#FAFAFA", color = NA),
-    panel.grid.major.x = element_blank(),
+    panel.grid.major.x = element_line(color = "#E5E7EB", linewidth = 0.5),
     panel.grid.major.y = element_line(color = "#E5E7EB", linewidth = 0.5),
     panel.grid.minor = element_blank(),
     plot.title = element_text(face = "bold", size = 15, color = "#111827", margin = margin(b = 4)),
@@ -238,255 +240,264 @@ ggplot(nominal_income, aes(x = observation_date, y = income)) +
 
 # price_income -> Mutate nominal prices to year, clamp them and inner join ---------------------------------------------
 
+to_year <- function(x) {
+  if (inherits(x, "Date")) year(x) else as.numeric(x)
+}
+
 nominal_prices_yearly <- nominal_prices %>%
-  mutate(observation_date = year(iso_date)) %>%
-  group_by(observation_date) %>%
-  summarise(
-    yearly_mean_sqm = mean(mean_total_sqm, na.rm = TRUE),
-    .groups         = "drop"
-  ) %>%
-  arrange(observation_date)
+  mutate(year = year(iso_date)) %>%
+  group_by(year) %>%
+  summarise(yearly_mean_sqm = mean(mean_total_sqm, na.rm = TRUE), .groups = "drop")
 
-View(nominal_prices_yearly)
+price_income <- nominal_income %>%
+  mutate(year = to_year(observation_date)) %>%
+  select(year, income) %>%
+  inner_join(nominal_prices_yearly, by = "year") %>%
+  arrange(year) %>%
+  mutate(price_income_ratio = yearly_mean_sqm / income)
 
-#Match observation_date class on nominal_income (extract numeric year if it is <Date>)
-nominal_income_yr <- nominal_income %>%
-  mutate(
-    observation_date = if (inherits(observation_date, "Date")) {
-      year(observation_date)
-    } else {
-      as.numeric(observation_date)
-    }
-  )
-
-#Common year range across both tables
-start_date <- max(
-  min(nominal_prices_yearly$observation_date, na.rm = TRUE),
-  min(nominal_income_yr$observation_date, na.rm = TRUE)
-)
-end_date <- min(
-  max(nominal_prices_yearly$observation_date, na.rm = TRUE),
-  max(nominal_income_yr$observation_date, na.rm = TRUE)
-)
-
-#Inner join the `nominal_income_yr` data frame (not `nominal_income$income`)
-price_income <- nominal_prices_yearly %>%
-  inner_join(nominal_income_yr, by = "observation_date") %>%
-  filter(observation_date >= start_date, observation_date <= end_date) %>%
-  arrange(observation_date) %>%
-  mutate(
-    price_income_ratio = yearly_mean_sqm / income
-  )
-
-View(price_income)
-
-#visualization
-ggplot(price_income, aes(x = observation_date, y = price_income_ratio)) +
+p_pi <- ggplot(price_income, aes(x = year, y = price_income_ratio)) +
   geom_area(fill = "#009ADE", alpha = 0.12) +
-  # Rounded line caps/joins for a smoother curve
   geom_line(color = "#009ADE", linewidth = 1.3, lineend = "round", linejoin = "round") +
   labs(
-    title = "Prices/Sq.m. - to - Monthly Average Compensation, Sofia (2008–2025)",
-    subtitle = "Price-To-Income Index",
+    title = "Prices/Sq.m. - to - Compensation, Sofia",
+    subtitle = "Price-to-Income Ratio (EUR)",
+    caption = "Source: Regional Profiles (IME) & Sofia Price Series",
     x = NULL,
     y = NULL
   ) +
-  scale_y_continuous(breaks = seq(0, 1.5, by = 0.1)) +
+  scale_x_continuous(breaks = price_income$year) +
+  scale_y_continuous(
+    breaks = scales::pretty_breaks(n = 8),
+    limits = c(0, NA),
+    expand = expansion(mult = c(0, 0.08))
+  ) +
   theme_minimal(base_size = 12) +
   theme(
     plot.background = element_rect(fill = "#FAFAFA", color = NA),
     panel.background = element_rect(fill = "#FAFAFA", color = NA),
-    panel.grid.major.x = element_blank(),
+    panel.grid.major.x = element_line(color = "#E5E7EB", linewidth = 0.5),
     panel.grid.major.y = element_line(color = "#E5E7EB", linewidth = 0.5),
     panel.grid.minor = element_blank(),
     plot.title = element_text(face = "bold", size = 15, color = "#111827", margin = margin(b = 4)),
     plot.subtitle = element_text(size = 10.5, color = "#6B7280", margin = margin(b = 14)),
     plot.caption = element_text(size = 8.5, color = "#9CA3AF", margin = margin(t = 10)),
     axis.text = element_text(color = "#4B5563", size = 9.5),
+    axis.text.x = element_text(angle = 45, hjust = 1),
     axis.ticks.x = element_line(color = "#D1D5DB"),
-    plot.margin = margin(16, 18, 12, 14)
+    plot.margin = margin(16, 18, 12, 20)
   )
 
-
-
-
-
+p_pi
 
 # Apply model For NOMINAL PRICES -------------------------------------------------------------
+col_series <- "#009ADE"  # Main indicator line (Nominal, Price-to-Rent, Price-to-Income)
+col_95     <- "#F59E0B"  # 95% critical value (Amber)
+col_99     <- "#D92D20"  # 99% critical value (Crimson Red)
 
-cv95_vec <- as.numeric(quantilesBsadf[2, ]) # 95% critical value row
+get_episodes <- function(dates, stat, cv) {
+  exceed <- !is.na(stat) & !is.na(cv) & (stat > cv)
+  if (!any(exceed)) {
+    return(data.frame(start = as.Date(character()), end = as.Date(character())))
+  }
+  
+  r      <- rle(exceed)
+  ends   <- cumsum(r$lengths)
+  starts <- ends - r$lengths + 1
+  idx    <- which(r$values)
+  
+  data.frame(
+    start = dates[starts[idx]],
+    end   = dates[ends[idx]]
+  )
+}
 
-df_bsadf <- tibble(
-  observation_date = monitorDates,
-  bsadf            = as.numeric(bsadf),
-  cv95             = cv95_vec,
-  is_bubble        = bsadf > cv95
+# Keep nominal-price window indices isolated from other models
+y_p        <- log(nominal_prices$mean_total_sqm)
+obs_p      <- length(y_p)
+swindow0_p <- floor(obs_p * (0.01 + 1.8 / sqrt(obs_p)))
+
+df_bsadf$observation_date <- as.Date(df_bsadf$observation_date)
+
+# Recompute 95% and 99% exceedance intervals from current df_bsadf
+ep95 <- get_episodes(df_bsadf$observation_date, df_bsadf$bsadf, df_bsadf$cv95)
+ep99 <- get_episodes(df_bsadf$observation_date, df_bsadf$bsadf, df_bsadf$cv99)
+
+# Align y with df_bsadf
+df_bsadf$log_price_sqm <- y_p[swindow0_p:obs_p]
+
+x_scale_5yr <- scale_x_date(
+  date_breaks = "5 years",
+  date_labels = "%Y"
 )
 
-# 2. Extract start/end dates from BCdates for shading (if episodes exist)
-# Note: verify column names of BCdates via str(BCdates) or colnames(BCdates)
-episodes <- tibble(
-  start = as.Date(BCdates[, 1]),
-  end   = as.Date(BCdates[, 2])
-)
-
-# 3. Top plot: Log Real Price Index with shaded explosive periods
-p_price <- ggplot(df_psy, aes(x = observation_date, y = log(real_price))) +
+p_price <- ggplot(df_bsadf, aes(x = observation_date, y = log_price_sqm)) +
   geom_rect(
-    data = episodes,
+    data = ep95,
     aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
     inherit.aes = FALSE,
-    fill = "#E74C3C",
-    alpha = 0.18
+    fill = col_95,
+    alpha = 0.16
   ) +
-  geom_line(color = "#009ADE", linewidth = 1) +
+  geom_rect(
+    data = ep99,
+    aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
+    inherit.aes = FALSE,
+    fill = col_99,
+    alpha = 0.24
+  ) +
+  geom_line(color = col_series, linewidth = 1) +
+  x_scale_5yr +
   labs(
-    title = "Bulgaria Log Real Property Prices & BSADF Explosive Episodes",
+    title = "Sofia Nominal Prices & BSADF Explosive Episodes",
+    subtitle = "Amber shading: 95% CV | Red shading: 99% CV",
     x = NULL,
-    y = "Log Real Index"
+    y = "Log Price / Sq.m."
   ) +
-  theme_minimal()
+  theme_minimal(base_size = 11) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
 
-# 4. Bottom plot: BSADF sequence vs. 95% critical value
-p_bsadf <- ggplot(df_bsadf, aes(x = observation_date, y = bsadf)) +
+p_bsadf <- ggplot(df_bsadf, aes(x = observation_date)) +
   geom_rect(
-    data = episodes,
+    data = ep95,
     aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
     inherit.aes = FALSE,
-    fill = "#E74C3C",
-    alpha = 0.18
+    fill = col_95,
+    alpha = 0.16
   ) +
-  geom_line(aes(y = cv95), color = "#C0392B", linetype = "dashed", linewidth = 0.8) +
-  geom_line(color = "#1F4E78", linewidth = 0.9) +
-  labs(
-    x = "Quarter",
-    y = "BSADF Statistic",
-    caption = "Solid blue: BSADF sequence | Dashed red: 95% bootstrap critical value | Shaded: BSADF > 95% CV"
+  geom_rect(
+    data = ep99,
+    aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
+    inherit.aes = FALSE,
+    fill = col_99,
+    alpha = 0.24
   ) +
-  theme_minimal()
+  geom_line(aes(y = bsadf, color = "BSADF"), linewidth = 0.9) +
+  geom_line(aes(y = cv95, color = "95% CV"), linetype = "dashed", linewidth = 0.8) +
+  geom_line(aes(y = cv99, color = "99% CV"), linetype = "dotted", linewidth = 0.85) +
+  scale_color_manual(
+    values = c("BSADF" = "#111111", "95% CV" = col_95, "99% CV" = col_99),
+    name = NULL
+  ) +
+  x_scale_5yr +
+  labs(x = "Year", y = "BSADF") +
+  theme_minimal(base_size = 11) +
+  theme(
+    panel.grid.minor = element_blank(),
+    legend.position = "top"
+  )
 
-# Stack panels vertically
 p_price / p_bsadf
 
-# Apply model For Price_RENT
-# Apply model For Price INCOME -------------------------------------------------------------
+# Apply the model for Price-to-Rent ---------------------------------------
+y <- log(price_rent$price_to_rent); obs <- length(y); swindow0 <- floor(obs * (0.01 + 1.8 / sqrt(obs)))
+bsadf <- PSY(y, swindow0 = swindow0, IC = 2, adflag = 1)
+set.seed(123); cv <- cvPSYmc(obs, Tb = swindow0, IC = 2, adflag = 1, nrep = 199, nCores = 1)
 
-library(ggplot2)
-library(dplyr)
-library(patchwork) 
+df <- tibble(
+  date  = as.Date(price_rent$iso_date[swindow0:obs]),
+  val   = y[swindow0:obs],
+  bsadf = as.numeric(bsadf),
+  cv95  = cv[2, 1],
+  cv99  = cv[3, 1]
+)
+get_ep <- function(ind) { bc <- disp(locate(as.numeric(ind), df$date), obs); tibble(start = as.Date(bc[, 1]), end = as.Date(bc[, 2])) }
+ep95 <- get_ep(df$bsadf > df$cv95); ep99 <- get_ep(df$bsadf > df$cv99)
 
-
-cv95_vec <- as.numeric(quantilesBsadf[2, ]) # 95% critical value row
-
-df_bsadf <- tibble(
-  observation_date = monitorDates,
-  bsadf            = as.numeric(bsadf),
-  cv95             = cv95_vec,
-  is_bubble        = bsadf > cv95
+shades <- list(
+  geom_rect(data = ep95, aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf), inherit.aes = FALSE, fill = "#F59E0B", alpha = 0.16),
+  geom_rect(data = ep99, aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf), inherit.aes = FALSE, fill = "#D92D20", alpha = 0.24)
 )
 
-# 2. Extract start/end dates from BCdates for shading (if episodes exist)
-# Note: verify column names of BCdates via str(BCdates) or colnames(BCdates)
-episodes <- tibble(
-  start = as.Date(BCdates[, 1]),
-  end   = as.Date(BCdates[, 2])
+x_scale_5yr <- scale_x_date(date_breaks = "5 years", date_labels = "%Y")
+
+p1 <- ggplot(df, aes(date, val)) + shades + geom_line(color = "#009ADE", linewidth = 1) +
+  x_scale_5yr +
+  labs(title = "Sofia Price-to-Rent Ratio & BSADF Explosive Episodes", subtitle = "Amber: 95% CV | Red: 99% CV", x = NULL, y = "Log Price-to-Rent") +
+  theme_minimal(base_size = 11) + theme(panel.grid.minor = element_blank())
+
+p2 <- ggplot(df, aes(date)) + shades + geom_line(aes(y = bsadf, color = "BSADF"), linewidth = 0.9) +
+  geom_line(aes(y = cv95, color = "95% CV"), linetype = "dashed") + geom_line(aes(y = cv99, color = "99% CV"), linetype = "dotted") +
+  scale_color_manual(breaks = c("BSADF", "95% CV", "99% CV"), values = c("BSADF" = "#111111", "95% CV" = "#F59E0B", "99% CV" = "#D92D20"), name = NULL) +
+  x_scale_5yr +
+  labs(x = "Date", y = "BSADF") + theme_minimal(base_size = 11) + theme(panel.grid.minor = element_blank(), legend.position = "top")
+
+p1 / p2
+
+# (Obsolete) Apply the model for Price-to-Income ---------------------------------------
+col_series <- "#009ADE"
+col_95     <- "#F59E0B"
+col_99     <- "#D92D20"
+
+y_pi        <- log(price_income$price_income_ratio * 100)
+obs_pi      <- length(y_pi)
+swindow0_pi <- floor(obs_pi * (0.01 + 1.8 / sqrt(obs_pi)))
+
+bsadf_pi <- PSY(y_pi, swindow0 = swindow0_pi, IC = 2, adflag = 1)
+set.seed(123)
+cv_pi <- cvPSYmc(obs_pi, Tb = swindow0_pi, IC = 2, adflag = 1, nrep = 499, nCores = 1)
+
+# Safe extraction whether cv_pi is a matrix or vector
+if (is.matrix(cv_pi) || is.data.frame(cv_pi)) {
+  last_col <- ncol(cv_pi)
+  cv95_pi  <- as.numeric(cv_pi[2, last_col])
+  cv99_pi  <- as.numeric(cv_pi[3, last_col])
+} else {
+  cv95_pi  <- as.numeric(cv_pi[2])
+  cv99_pi  <- as.numeric(cv_pi[3])
+}
+
+dates_pi <- as.Date(ISOdate(as.integer(price_income$year), 1, 1))
+idx_pi   <- (obs_pi - length(as.numeric(bsadf_pi)) + 1):obs_pi
+
+df_pi <- tibble(
+  date  = dates_pi[idx_pi],
+  val   = y_pi[idx_pi],
+  bsadf = as.numeric(bsadf_pi),
+  cv95  = cv95_pi,
+  cv99  = cv99_pi
 )
 
-# 3. Top plot: Log Real Price Index with shaded explosive periods
-p_price <- ggplot(df_psy, aes(x = observation_date, y = log(real_price))) +
-  geom_rect(
-    data = episodes,
-    aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
-    inherit.aes = FALSE,
-    fill = "#E74C3C",
-    alpha = 0.18
-  ) +
-  geom_line(color = "#009ADE", linewidth = 1) +
-  labs(
-    title = "Bulgaria Log Real Property Prices & BSADF Explosive Episodes",
-    x = NULL,
-    y = "Log Real Index"
-  ) +
-  theme_minimal()
+get_ep_pi <- function(ind) {
+  ind_bool <- !is.na(ind) & as.logical(ind)
+  if (!any(ind_bool)) {
+    return(tibble(start = as.Date(character()), end = as.Date(character())))
+  }
+  r      <- rle(ind_bool)
+  ends   <- cumsum(r$lengths)
+  starts <- ends - r$lengths + 1
+  idx    <- which(r$values)
+  tibble(start = df_pi$date[starts[idx]], end = df_pi$date[ends[idx]])
+}
 
-# 4. Bottom plot: BSADF sequence vs. 95% critical value
-p_bsadf <- ggplot(df_bsadf, aes(x = observation_date, y = bsadf)) +
-  geom_rect(
-    data = episodes,
-    aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
-    inherit.aes = FALSE,
-    fill = "#E74C3C",
-    alpha = 0.18
-  ) +
-  geom_line(aes(y = cv95), color = "#C0392B", linetype = "dashed", linewidth = 0.8) +
-  geom_line(color = "#1F4E78", linewidth = 0.9) +
-  labs(
-    x = "Quarter",
-    y = "BSADF Statistic",
-    caption = "Solid blue: BSADF sequence | Dashed red: 95% bootstrap critical value | Shaded: BSADF > 95% CV"
-  ) +
-  theme_minimal()
+ep95_pi <- get_ep_pi(df_pi$bsadf > df_pi$cv95)
+ep99_pi <- get_ep_pi(df_pi$bsadf > df_pi$cv99)
 
-# Stack panels vertically
-p_price / p_bsadf
--------------------------------------------------------------
-
-library(ggplot2)
-library(dplyr)
-library(patchwork) 
-
-
-cv95_vec <- as.numeric(quantilesBsadf[2, ]) # 95% critical value row
-
-df_bsadf <- tibble(
-  observation_date = monitorDates,
-  bsadf            = as.numeric(bsadf),
-  cv95             = cv95_vec,
-  is_bubble        = bsadf > cv95
+shades_pi <- list(
+  geom_rect(data = ep95_pi, aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf), inherit.aes = FALSE, fill = col_95, alpha = 0.16),
+  geom_rect(data = ep99_pi, aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf), inherit.aes = FALSE, fill = col_99, alpha = 0.24)
 )
 
-# 2. Extract start/end dates from BCdates for shading (if episodes exist)
-# Note: verify column names of BCdates via str(BCdates) or colnames(BCdates)
-episodes <- tibble(
-  start = as.Date(BCdates[, 1]),
-  end   = as.Date(BCdates[, 2])
-)
+p1_pi <- ggplot(df_pi, aes(date, val)) +
+  shades_pi +
+  geom_line(color = col_series, linewidth = 1) +
+  scale_x_date(breaks = df_pi$date, date_labels = "%Y") +
+  labs(title = "Sofia Price-to-Income Ratio & BSADF Episodes", subtitle = "Amber: 95% CV | Red: 99% CV", x = NULL, y = "Log Price-to-Income (x100)") +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank(), plot.title = element_text(face = "bold"))
 
-# 3. Top plot: Log Real Price Index with shaded explosive periods
-p_price <- ggplot(df_psy, aes(x = observation_date, y = log(real_price))) +
-  geom_rect(
-    data = episodes,
-    aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
-    inherit.aes = FALSE,
-    fill = "#E74C3C",
-    alpha = 0.18
-  ) +
-  geom_line(color = "#009ADE", linewidth = 1) +
-  labs(
-    title = "Bulgaria Log Real Property Prices & BSADF Explosive Episodes",
-    x = NULL,
-    y = "Log Real Index"
-  ) +
-  theme_minimal()
+p2_pi <- ggplot(df_pi, aes(date)) +
+  shades_pi +
+  geom_line(aes(y = bsadf, color = "BSADF"), linewidth = 0.9) +
+  geom_line(aes(y = cv95, color = "95% CV"), linetype = "dashed", linewidth = 0.8) +
+  geom_line(aes(y = cv99, color = "99% CV"), linetype = "dotted", linewidth = 0.85) +
+  scale_color_manual(breaks = c("BSADF", "95% CV", "99% CV"), values = c("BSADF" = "#111111", "95% CV" = col_95, "99% CV" = col_99), name = NULL) +
+  scale_x_date(breaks = df_pi$date, date_labels = "%Y") +
+  labs(x = "Year", y = "BSADF") +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank(), legend.position = "top")
 
-# 4. Bottom plot: BSADF sequence vs. 95% critical value
-p_bsadf <- ggplot(df_bsadf, aes(x = observation_date, y = bsadf)) +
-  geom_rect(
-    data = episodes,
-    aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
-    inherit.aes = FALSE,
-    fill = "#E74C3C",
-    alpha = 0.18
-  ) +
-  geom_line(aes(y = cv95), color = "#C0392B", linetype = "dashed", linewidth = 0.8) +
-  geom_line(color = "#1F4E78", linewidth = 0.9) +
-  labs(
-    x = "Quarter",
-    y = "BSADF Statistic",
-    caption = "Solid blue: BSADF sequence | Dashed red: 95% bootstrap critical value | Shaded: BSADF > 95% CV"
-  ) +
-  theme_minimal()
-
-# Stack panels vertically
-p_price / p_bsadf
-
+p1_pi / p2_pi
