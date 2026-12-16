@@ -195,33 +195,42 @@ ggplot(price_rent, aes(x = iso_date, y = price_to_rent)) +
 
 # nominal_income -> Load, Clean Income ------------------------
 # Load the Income Data
-income <- read_excel("Salary.xlsx", sheet = "1")
+# Load the Income Data
+income <- read_excel("income.xlsx", sheet = "1")
 View(income)
-# Create working data frame with observation_date and income (skipping column 1)
 
-nominal_income <- data.frame(
-  observation_date = as.Date(paste0(income$Year, "-01-01")),
-  income = as.numeric(income$Salary)
-)
+# Aggregate monthly earnings to yearly values while keeping exact variable names
+nominal_income <- income %>%
+  group_by(Year) %>%
+  summarise(
+    income = mean(as.numeric(Monthly_Earnings_USD), na.rm = TRUE) * 12,
+    .groups = "drop"
+  ) %>%
+  mutate(
+    observation_date = as.Date(paste0(Year, "-01-01"))
+  ) %>%
+  select(observation_date, income) %>%
+  arrange(observation_date)
+
 View(nominal_income)
 
-#visualization
+# visualization
 ggplot(nominal_income, aes(x = observation_date, y = income)) +
   geom_area(fill = "#DE009B", alpha = 0.12) +
   # Rounded line caps/joins for a smoother curve
   geom_line(color = "#DE009B", linewidth = 1.3, lineend = "round", linejoin = "round") +
   labs(
-    title = "Annual Average Compensation, Sofia (2008-2025)",
-    subtitle = "(EUR)",
-    caption = "Source: regionalprofiles.bg",
+    title = "Annual Average Compensation, Bulgaria (2000–2026)",
+    subtitle = "(USD)",
+    caption = "Source: CEIC / NSI",
     x = NULL,
     y = NULL
   ) +
   scale_x_date(
-    breaks = seq(min(nominal_income$observation_date), max(nominal_income$observation_date), by = "1 year"),
+    breaks = seq(min(nominal_income$observation_date), max(nominal_income$observation_date), by = "2 years"),
     date_labels = "%Y"
   ) +
-  scale_y_continuous(breaks = seq(0, 13000, by = 500)) +
+  scale_y_continuous(breaks = scales::pretty_breaks(n = 8)) +
   theme_minimal(base_size = 12) +
   theme(
     plot.background = element_rect(fill = "#FAFAFA", color = NA),
@@ -236,8 +245,6 @@ ggplot(nominal_income, aes(x = observation_date, y = income)) +
     axis.ticks.x = element_line(color = "#D1D5DB"),
     plot.margin = margin(16, 18, 12, 14)
   )
-
-
 # price_income -> Mutate nominal prices to year, clamp them and inner join ---------------------------------------------
 
 to_year <- function(x) {
@@ -426,3 +433,6 @@ p2 <- ggplot(df, aes(date)) + shades + geom_line(aes(y = bsadf, color = "BSADF")
   labs(x = "Date", y = "BSADF") + theme_minimal(base_size = 11) + theme(panel.grid.minor = element_blank(), legend.position = "top")
 
 p1 / p2
+# Apply the model for Price-To-Income -------------------------------------
+
+
