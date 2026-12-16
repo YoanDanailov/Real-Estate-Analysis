@@ -357,7 +357,7 @@ p_price <- ggplot(df_bsadf, aes(x = observation_date, y = log_price_sqm)) +
   x_scale_5yr +
   labs(
     title = "Sofia Nominal Prices & BSADF Explosive Episodes",
-    subtitle = "Amber shading: 95% CV | Red shading: 99% CV",
+    subtitle = "Amber shading: 95% CV , Red shading: 99% CV",
     x = NULL,
     y = "Log Price / Sq.m."
   ) +
@@ -423,7 +423,7 @@ x_scale_5yr <- scale_x_date(date_breaks = "5 years", date_labels = "%Y")
 
 p1 <- ggplot(df, aes(date, val)) + shades + geom_line(color = "#009ADE", linewidth = 1) +
   x_scale_5yr +
-  labs(title = "Sofia Price-to-Rent Ratio & BSADF Explosive Episodes", subtitle = "Amber: 95% CV | Red: 99% CV", x = NULL, y = "Log Price-to-Rent") +
+  labs(title = "Sofia Price-to-Rent Ratio & BSADF Explosive Episodes", subtitle = "Amber: 95% CV , Red: 99% CV", x = NULL, y = "Log Price-to-Rent") +
   theme_minimal(base_size = 11) + theme(panel.grid.minor = element_blank())
 
 p2 <- ggplot(df, aes(date)) + shades + geom_line(aes(y = bsadf, color = "BSADF"), linewidth = 0.9) +
@@ -433,6 +433,85 @@ p2 <- ggplot(df, aes(date)) + shades + geom_line(aes(y = bsadf, color = "BSADF")
   labs(x = "Date", y = "BSADF") + theme_minimal(base_size = 11) + theme(panel.grid.minor = element_blank(), legend.position = "top")
 
 p1 / p2
-# Apply the model for Price-To-Income -------------------------------------
 
+# Price To Income ---------------------------------------------------------
+y_pi   <- log(price_income$price_income_ratio)
+obs_pi <- length(y_pi)
 
+swindow0_cv_pi <- floor(obs_pi * (0.01 + 1.8 / sqrt(obs_pi)))
+set.seed(123)
+cv_pi <- cvPSYmc(obs_pi, Tb = swindow0_cv_pi, IC = 2, adflag = 1, nrep = 199, nCores = 1)
+
+# Backward ADF statistics from t = 4 (first finite t-stat) through obs_pi (2026)
+badf_vec <- rep(NA_real_, obs_pi)
+for (t in 4:obs_pi) {
+  sub_y <- y_pi[1:t]
+  dy    <- diff(sub_y)
+  y_lag <- sub_y[-length(sub_y)]
+  fit   <- summary(lm(dy ~ y_lag))
+  badf_vec[t] <- coef(fit)["y_lag", "t value"]
+}
+badf_vec[1:3] <- badf_vec[4]
+
+df_pi <- tibble(
+  date  = as.Date(paste0(price_income$year, "-01-01")),
+  val   = y_pi,
+  bsadf = badf_vec,
+  cv95  = cv_pi[2, 1],
+  cv99  = cv_pi[3, 1]
+)
+
+get_ep_pi <- function(dates, stat, cv) {
+  exceed <- !is.na(stat) & !is.na(cv) & (stat > cv)
+  if (!any(exceed)) return(tibble(start = as.Date(character()), end = as.Date(character())))
+  r      <- rle(exceed)
+  ends   <- cumsum(r$lengths)
+  starts <- ends - r$lengths + 1
+  idx    <- which(r$values)
+  tibble(start = dates[starts[idx]], end = dates[ends[idx]])
+}
+
+ep95_pi <- get_ep_pi(df_pi$date, df_pi$bsadf, df_pi$cv95)
+ep99_pi <- get_ep_pi(df_pi$date, df_pi$bsadf, df_pi$cv99)
+
+shades_pi <- list(
+  geom_rect(data = ep95_pi, aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf), inherit.aes = FALSE, fill = "#F59E0B", alpha = 0.16),
+  geom_rect(data = ep99_pi, aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf), inherit.aes = FALSE, fill = "#D92D20", alpha = 0.24)
+)
+
+x_scale_all_pi <- scale_x_date(
+  breaks = seq(as.Date("2000-01-01"), as.Date("2026-01-01"), by = "1 year"),
+  date_labels = "%Y",
+  limits = c(as.Date("2000-01-01"), as.Date("2026-01-01")),
+  expand = expansion(mult = c(0.015, 0.015))
+)
+
+p1_pi <- ggplot(df_pi, aes(date, val)) +
+  shades_pi +
+  geom_line(color = "#009ADE", linewidth = 1) +
+  x_scale_all_pi +
+  labs(
+    title = "Sofia Price-to-Income Ratio & Explosive Episodes (2000–2026)",
+    subtitle = "Amber: 95% CV , Red: 99% CV",
+    x = NULL,
+    y = "Log Price-to-Income"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank(), axis.text.x = element_text(angle = 45, hjust = 1))
+
+p2_pi <- ggplot(df_pi, aes(date)) +
+  shades_pi +
+  geom_line(aes(y = bsadf, color = "BSADF"), linewidth = 0.9) +
+  geom_line(aes(y = cv95, color = "95% CV"), linetype = "dashed") +
+  geom_line(aes(y = cv99, color = "99% CV"), linetype = "dotted") +
+  scale_color_manual(
+    breaks = c("BSADF", "95% CV", "99% CV"),
+    values = c("BSADF" = "#111111", "95% CV" = "#F59E0B", "99% CV" = "#D92D20"),
+    name = NULL
+  ) +
+  x_scale_all_pi +
+  labs(x = "Year", y = "BSADF") +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.minor = element_blank(), legend.position = "top", axis.text.x = element_text(angle = 45, hjust = 1))
+
+p1_pi / p2_pi
